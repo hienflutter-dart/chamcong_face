@@ -13,9 +13,22 @@ void main() async {
   runApp(MyApp(cameras: cameras));
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   final List<CameraDescription> cameras;
   const MyApp({super.key, required this.cameras});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  late List<CameraDescription> _cameras;
+
+  @override
+  void initState() {
+    super.initState();
+    _cameras = widget.cameras;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -28,8 +41,7 @@ class MyApp extends StatelessWidget {
         brightness: Brightness.light,
         scaffoldBackgroundColor: const Color(0xFFF5F6FA),
       ),
-      // ✅ Truyền cameras vào FaceDetectPage
-      home: FaceDetectPage(cameras: cameras),
+      home: FaceDetectPage(cameras: _cameras),
     );
   }
 }

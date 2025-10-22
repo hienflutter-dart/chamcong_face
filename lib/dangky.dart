@@ -23,6 +23,8 @@ class _FaceRegisterPageState extends State<FaceRegisterPage> {
   bool _isDetecting = false;
   bool _faceFound = false;
   bool _isProcessing = false;
+  String? _lastSnackMessage;
+  DateTime? _lastSnackTime;
 
   final TextEditingController _nameCtrl = TextEditingController();
   final TextEditingController _idCtrl = TextEditingController();
@@ -174,7 +176,9 @@ class _FaceRegisterPageState extends State<FaceRegisterPage> {
       );
 
       if (res.statusCode == 200) {
-        _showSnack('✅ Thành công: ${res.body}');
+        final data = jsonDecode(res.body);
+        final msg = data['message'] ?? 'Thành công';
+        _showSnack('✅ $msg');
       } else {
         _showSnack('❌ Lỗi server: ${res.statusCode}');
       }
@@ -186,20 +190,47 @@ class _FaceRegisterPageState extends State<FaceRegisterPage> {
     }
   }
 
+
+
   void _showSnack(String msg, {Color color = Colors.green}) {
     if (!mounted) return;
+
+    // 🧠 Chống spam: bỏ qua nếu cùng nội dung trong vòng 1.5 giây
+    final now = DateTime.now();
+    if (_lastSnackMessage == msg &&
+        _lastSnackTime != null &&
+        now.difference(_lastSnackTime!).inMilliseconds < 1500) {
+      return;
+    }
+
+    _lastSnackMessage = msg;
+    _lastSnackTime = now;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(msg,
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.only(bottom: 20, left: 12, right: 12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
+        content: Text(
+          msg,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         backgroundColor: color,
-        duration: const Duration(seconds: 1),
+        duration: const Duration(seconds: 2),
       ),
     );
   }
 
+
   @override
   void dispose() {
+    _stopImageStream();
     _faceDetector.close();
     super.dispose(); // ✅ Không dispose cameraController
   }

@@ -2,17 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:camera/camera.dart';
 import '../dangky.dart';
+import 'main.dart';
+import 'model/config.dart';
 
 class SettingsButton extends StatelessWidget {
   final List<CameraDescription>? cameras;
-  final CameraController? cameraController; // 🔹 thêm
+  final CameraController? cameraController;
   final Future<void> Function()? onBeforeNavigate;
   final Future<void> Function()? onAfterNavigate;
 
   const SettingsButton({
     super.key,
     this.cameras,
-    this.cameraController, // 🔹 thêm
+    this.cameraController,
     this.onBeforeNavigate,
     this.onAfterNavigate,
   });
@@ -57,59 +59,61 @@ class SettingsButton extends StatelessWidget {
       ),
     );
 
-    if (accessGranted) {
+    if (accessGranted && context.mounted) {
       _openSettingsMenu(context);
     }
   }
 
   void _openSettingsMenu(BuildContext context) {
+    final rootContext = context; // ✅ lưu context gốc
     showModalBottomSheet(
-      context: context,
+      context: rootContext,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (context) => SafeArea(
+      builder: (sheetContext) => SafeArea(
         child: Wrap(
           children: [
             ListTile(
               leading: const Icon(Icons.person_add_alt_1, color: Colors.teal),
               title: const Text('Đăng ký khuôn mặt mới'),
               onTap: () async {
-                Navigator.pop(context);
+                Navigator.pop(sheetContext); // chỉ đóng bottom sheet
 
-                // 🔒 Tắt camera hiện tại trước khi sang trang đăng ký
                 if (onBeforeNavigate != null) await onBeforeNavigate!();
 
-                // 🧭 Mở trang đăng ký khuôn mặt dùng chung camera
-                if (cameraController != null) {
-                  await Navigator.push(
-                    context,
+                await Future.delayed(const Duration(milliseconds: 200)); // ⏳ chờ context an toàn
+
+                if (cameraController != null && rootContext.mounted) {
+                  await Navigator.of(rootContext).push(
                     MaterialPageRoute(
                       builder: (_) => FaceRegisterPage(
-                        cameraController: cameraController!, // dùng chung
+                        cameraController: cameraController!,
                       ),
                     ),
                   );
-                }
 
-                // 🔄 Bật lại camera khi quay về
-                if (onAfterNavigate != null) await onAfterNavigate!();
+                  if (onAfterNavigate != null) {
+                    await Future.delayed(const Duration(milliseconds: 500));
+                    await onAfterNavigate!();
+                  }
+                }
               },
             ),
             ListTile(
               leading: const Icon(Icons.link, color: Colors.indigo),
               title: const Text('Đổi địa chỉ server'),
               onTap: () {
-                Navigator.pop(context);
-                _showChangeBaseUrlDialog(context);
+                Navigator.pop(sheetContext);
+                _showChangeBaseUrlDialog(rootContext);
               },
             ),
             ListTile(
               leading: const Icon(Icons.lock_reset, color: Colors.orange),
               title: const Text('Đổi mật khẩu quản trị'),
               onTap: () {
-                Navigator.pop(context);
-                _showChangePasswordDialog(context);
+                Navigator.pop(sheetContext);
+                _showChangePasswordDialog(rootContext);
               },
             ),
           ],
@@ -145,12 +149,27 @@ class SettingsButton extends StatelessWidget {
               final url = controller.text.trim();
               if (url.isNotEmpty) {
                 await prefs.setString('baseUrl', url);
+
+                // ✅ Cập nhật lại Config
+                await Config.loadBaseUrl();
+
+                // ✅ Tắt camera an toàn trước khi restart
+                if (cameraController != null &&
+                    cameraController!.value.isInitialized) {
+                  await cameraController!.dispose();
+                }
+
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('✅ Đã đổi server: $url')),
+                  Navigator.pop(context);
+
+                  // 🌀 Restart toàn bộ app với baseUrl mới
+                  Navigator.of(context).pushAndRemoveUntil(
+                    MaterialPageRoute(
+                      builder: (_) => MyApp(cameras: cameras ?? []),
+                    ),
+                        (route) => false,
                   );
                 }
-                Navigator.pop(context);
               }
             },
             child: const Text('Lưu'),
@@ -159,6 +178,7 @@ class SettingsButton extends StatelessWidget {
       ),
     );
   }
+
 
   Future<void> _showChangePasswordDialog(BuildContext context) async {
     final prefs = await SharedPreferences.getInstance();
